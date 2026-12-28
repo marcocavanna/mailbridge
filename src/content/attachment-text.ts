@@ -48,6 +48,19 @@ export interface ExtractedText {
  * -------- */
 
 /**
+ * Names the temporary copy of an attachment.
+ *
+ * The original name is written by the sender, so it never becomes part of a path: `../` in it would put
+ * the attachment's bytes anywhere the user can write. Only a short extension survives, because `textutil`
+ * picks the input format from it. See `.claude/rules/security.md` §5.
+ */
+function temporaryName(filename: string): string {
+  const extension = /\.[a-z0-9]{1,8}$/i.exec(filename)?.[0] ?? '';
+
+  return `attachment${extension}`;
+}
+
+/**
  * Runs an operation with the attachment written to a private temporary file, removed afterwards.
  *
  * Some converters only read from a path, not from a stream. The directory is created with `mkdtemp`, so
@@ -60,7 +73,7 @@ async function withTemporaryFile<T>(
   operation: (path: string) => Promise<T>,
 ): Promise<T> {
   const directory = await mkdtemp(join(tmpdir(), 'mailbridge-attachment-'));
-  const path = join(directory, filename);
+  const path = join(directory, temporaryName(filename));
 
   try {
     await writeFile(path, content, { mode: 0o600 });

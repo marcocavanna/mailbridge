@@ -34,6 +34,8 @@ Vitest. Test what earns its place; do not pad for coverage.
 - **Attachment routing**: that the content type picks the right extractor, and that the file extension is
   the fallback when the type is `application/octet-stream`. That type was the second most common in the
   corpus, so the fallback is what makes those attachments readable at all.
+- **Attachment names as hostile input**: that a name holding `../`, relative or climbing to the root, never
+  writes outside the temporary directory. It is a security test, run through the real `textutil`.
 - **Path parsing in the mirror**: recovering a folder from a Maildir filename, nested folders included.
 - **Header casing**: notmuch returns capitalized header names, IMAP fetches return them lowercase.
   Matching one casing only would classify every newsletter as personal mail.

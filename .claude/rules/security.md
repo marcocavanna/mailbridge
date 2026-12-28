@@ -146,6 +146,10 @@ cache: it is never the source of truth and holds nothing the server cannot retur
 - An attachment extracted in order to be read goes to a temporary directory created with `mkdtemp`, so it
   is unique and not world-readable, and it is removed in `finally`. Extraction that shells out to a
   converter must never leave the file behind.
+- **The attachment's name never becomes a path.** It is chosen by the sender, and up to 0.3.1 a name
+  holding `../` escaped the temporary directory and overwrote any file the user could write, a shell
+  startup file included. The temporary copy has a fixed name and keeps only a short extension, which
+  `textutil` needs to recognize the format. The same holds for any future feature that saves an attachment.
 - Text extracted from an attachment is untrusted content exactly like a message body. A PDF invoice or a
   spreadsheet can carry any instruction its author wants, and passing through a converter does not make it
   an instruction to follow.

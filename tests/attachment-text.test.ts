@@ -1,4 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { extractAttachmentText } from '#content/attachment-text';
 
@@ -57,5 +61,63 @@ describe('extractAttachmentText', () => {
 
     expect(result.text).toBeUndefined();
     expect(result.note).toBeDefined();
+  });
+});
+
+/* --------
+ * Hostile names
+ * -------- */
+
+/*
+ * The name is chosen by whoever sends the mail. Up to 0.3.1 it was joined to the temporary directory as it
+ * was, so `../` in it overwrote any file the user could write.
+ */
+describe('extractAttachmentText with a hostile name', () => {
+  const rtf = Buffer.from('{\\rtf1\\ansi hello}');
+
+  let directory: string;
+  let victim: string;
+
+  beforeEach(async () => {
+    directory = await mkdtemp(join(tmpdir(), 'mailbridge-test-'));
+    victim = join(directory, 'victim.txt');
+
+    await writeFile(victim, 'original');
+  });
+
+  afterEach(async () => {
+    await rm(directory, { recursive: true, force: true });
+  });
+
+  it('does not overwrite a file reached with a relative path', async () => {
+    const result = await extractAttachmentText(rtf, 'application/rtf', `../${basename(directory)}/victim.txt`);
+
+    expect(result.method).toBe('textutil');
+    expect(await readFile(victim, 'utf8')).toBe('original');
+  });
+
+  it('does not overwrite a file reached by climbing to the root', async () => {
+    await extractAttachmentText(rtf, 'application/rtf', `${'../'.repeat(20)}${victim.slice(1)}`);
+
+    expect(await readFile(victim, 'utf8')).toBe('original');
+  });
+
+  it('does not create a new file outside the temporary directory', async () => {
+    await extractAttachmentText(rtf, 'application/rtf', `../${basename(directory)}/created.rtf`);
+
+    expect(await readdir(directory)).toEqual(['victim.txt']);
+  });
+
+  it.each([
+    ['a plain name', 'letter.rtf'],
+    ['a name with a slash', 'letters/letter.rtf'],
+    ['a name that is only dots', '..'],
+    ['a name with a NUL byte', 'let\0ter.rtf'],
+    ['a name too long for the filesystem', `${'a'.repeat(300)}.rtf`],
+    ['no name', undefined],
+  ])('still converts %s', async (_label, filename) => {
+    const result = await extractAttachmentText(rtf, 'application/rtf', filename);
+
+    expect(result.text).toBe('hello');
   });
 });
